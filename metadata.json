@@ -1,0 +1,6 @@
+{
+  "name": "KidBright AR Adventure",
+  "description": "เกมผจญภัยและการเรียนรู้บอร์ดสมองกล KidBright พร้อมระบบตรวจจับท่าทางมือด้วย AR Web (MediaPipe Hands) และแบบทดสอบ 20 ข้อ",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

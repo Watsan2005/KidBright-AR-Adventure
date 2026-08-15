@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>KidBright AR Adventure: The Cyber Brain Quest</title>
+  
+  <!-- MediaPipe Hands & Camera Utils -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <!-- Google Fonts: Sarabun & Orbitron -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Sarabun:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-dark: #070b14;
+      --panel-bg: rgba(13, 22, 44, 0.75);
+      --panel-border: rgba(0, 240, 255, 0.35);
+      --cyan-glow: #00f0ff;
+      --neon-green: #10ff96;
+      --neon-orange: #ff9d00;
+      --neon-magenta: #ff0077;
+      --neon-purple: #9d4edd;
+      --text-main: #f0f6fc;
+      --text-muted: #8b9bb4;
+      --choice-a: #00d2ff;
+      --choice-b: #ff5277;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      font-family: 'Sarabun', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Video and Canvas Layers */
+    #camera-container {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 1;
+      overflow: hidden;
+      background: #030712;
+    }
+
+    #webcam-video {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1); /* Mirror view */
+      opacity: 0.28;
+      filter: contrast(1.15) brightness(0.9) saturate(1.2);
+    }
+
+    #ar-canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    /* UI Overlay */
+    #ui-layer {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 16px 24px;
+      pointer-events: auto;
+    }
+
+    /* Top Bar */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel-bg);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--panel-border);
+      border-radius: 16px;
+      padding: 10px 20px;
+      box-shadow: 0 8px 32px rgba(0, 240, 255, 0.15);
+    }
+
+    .brand-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.15rem;
+      font-weight: 800;
+      background: linear-gradient(90deg, var(--cyan-glow), #ffffff, var(--neon-green));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      letter-spacing: 1px;
+    }
+
+    .stats-group {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .stat-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(0, 0, 0, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 20px;
+      padding: 6px 14px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .stat-badge.score {
+      border-color: var(--neon-green);
+      color: var(--neon-green);
+      font-family: 'Orbitron', monospace;
+      font-size: 1rem;
+    }
+
+    .stat-badge.timer {
+      border-color: var(--neon-orange);
+      color: var(--neon-orange);
+      font-family: 'Orbitron', monospace;
+    }
+
+    .ctrl-btn {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: var(--text-main);
+      padding: 6px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ctrl-btn:hover {
+      background: rgba(0, 240, 255, 0.2);
+      border-color: var(--cyan-glow);
+    }
+
+    /* Progress Bar */
+    .progress-bar-container {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+      margin-top: 8px;
+      overflow: hidden;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 5%;
+      background: linear-gradient(90deg, var(--cyan-glow), var(--neon-green));
+      box-shadow: 0 0 10px var(--cyan-glow);
+      transition: width 0.3s ease;
+    }
+
+    /* Scenario & Question Hub */
+    .scenario-card {
+      margin: 10px 0;
+      background: var(--panel-bg);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--panel-border);
+      border-radius: 18px;
+      padding: 16px 24px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+      position: relative;
+      animation: fadeInDown 0.4s ease-out;
+    }
+
+    .scenario-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .chapter-tag {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 12px;
+      background: rgba(0, 240, 255, 0.15);
+      color: var(--cyan-glow);
+      border: 1px solid var(--cyan-glow);
+    }
+
+    .scenario-text {
+      font-size: 1.05rem;
+      line-height: 1.5;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+    }
+
+    .question-highlight {
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.4;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .question-highlight .q-icon {
+      color: var(--neon-orange);
+      font-size: 1.3rem;
+    }
+
+    /* Choices Area: Split Left & Right */
+    .choices-container {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-top: 10px;
+      margin-bottom: 8px;
+      flex: 1;
+      min-height: 200px;
+    }
+
+    .choice-card {
+      position: relative;
+      background: rgba(13, 22, 44, 0.7);
+      border: 2px solid rgba(255, 255, 255, 0.2);
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), box-shadow 0.2s ease, border-color 0.2s ease;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      overflow: hidden;
+    }
+
+    .choice-card.choice-a {
+      border-color: rgba(0, 210, 255, 0.4);
+    }
+    .choice-card.choice-b {
+      border-color: rgba(255, 82, 119, 0.4);
+    }
+
+    .choice-card:hover, .choice-card.hovered {
+      transform: scale(1.02);
+    }
+
+    .choice-card.choice-a.hovered {
+      border-color: var(--choice-a);
+      box-shadow: 0 0 30px rgba(0, 210, 255, 0.5), inset 0 0 20px rgba(0, 210, 255, 0.2);
+    }
+
+    .choice-card.choice-b.hovered {
+      border-color: var(--choice-b);
+      box-shadow: 0 0 30px rgba(255, 82, 119, 0.5), inset 0 0 20px rgba(255, 82, 119, 0.2);
+    }
+
+    .choice-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .choice-letter {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.8rem;
+      font-weight: 900;
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .choice-a .choice-letter {
+      background: rgba(0, 210, 255, 0.2);
+      color: var(--choice-a);
+      border: 1px solid var(--choice-a);
+    }
+
+    .choice-b .choice-letter {
+      background: rgba(255, 82, 119, 0.2);
+      color: var(--choice-b);
+      border: 1px solid var(--choice-b);
+    }
+
+    .choice-body {
+      margin: 16px 0;
+      font-size: 1.2rem;
+      font-weight: 600;
+      line-height: 1.45;
+      color: #ffffff;
+    }
+
+    .dwell-indicator {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(0, 0, 0, 0.4);
+      border-radius: 12px;
+      padding: 8px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .dwell-text {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dwell-progress-wrapper {
+      position: relative;
+      width: 36px;
+      height: 36px;
+    }
+
+    .dwell-svg {
+      transform: rotate(-90deg);
+      width: 36px;
+      height: 36px;
+    }
+
+    .dwell-circle-bg {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.15);
+      stroke-width: 4;
+    }
+
+    .dwell-circle-bar {
+      fill: none;
+      stroke-width: 4;
+      stroke-linecap: round;
+      stroke-dasharray: 88;
+      stroke-dashoffset: 88;
+      transition: stroke-dashoffset 0.05s linear;
+    }
+
+    .choice-a .dwell-circle-bar {
+      stroke: var(--choice-a);
+    }
+
+    .choice-b .dwell-circle-bar {
+      stroke: var(--choice-b);
+    }
+
+    .dwell-time-text {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-family: 'Orbitron', monospace;
+      font-weight: 700;
+      color: #fff;
+    }
+
+    /* Hand Status Bar */
+    .bottom-status-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      background: rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(8px);
+      border-radius: 12px;
+      padding: 8px 16px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .hand-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .status-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #ef4444;
+      box-shadow: 0 0 8px #ef4444;
+    }
+
+    .status-dot.active {
+      background: var(--neon-green);
+      box-shadow: 0 0 8px var(--neon-green);
+    }
+
+    /* Overlays & Modals */
+    .modal-backdrop {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(3, 7, 18, 0.85);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-content {
+      background: linear-gradient(145deg, #0f1c3f, #091024);
+      border: 2px solid var(--cyan-glow);
+      border-radius: 24px;
+      padding: 32px;
+      max-width: 680px;
+      width: 100%;
+      box-shadow: 0 0 50px rgba(0, 240, 255, 0.35);
+      text-align: center;
+      animation: zoomIn 0.3s ease-out;
+    }
+
+    .modal-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.8rem;
+      font-weight: 800;
+      margin-bottom: 12px;
+    }
+
+    .modal-title.correct {
+      color: var(--neon-green);
+      text-shadow: 0 0 15px rgba(16, 255, 150, 0.6);
+    }
+
+    .modal-title.wrong {
+      color: var(--neon-magenta);
+      text-shadow: 0 0 15px rgba(255, 0, 119, 0.6);
+    }
+
+    .explanation-box {
+      background: rgba(0, 0, 0, 0.4);
+      border-left: 4px solid var(--cyan-glow);
+      border-radius: 8px;
+      padding: 16px;
+      margin: 20px 0;
+      text-align: left;
+      font-size: 1.05rem;
+      line-height: 1.55;
+      color: #e2e8f0;
+    }
+
+    .explanation-label {
+      font-weight: 700;
+      color: var(--cyan-glow);
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .action-btn {
+      background: linear-gradient(135deg, #00f0ff, #0077ff);
+      color: #030712;
+      font-family: 'Orbitron', 'Sarabun', sans-serif;
+      font-weight: 800;
+      font-size: 1.1rem;
+      border: none;
+      padding: 14px 32px;
+      border-radius: 14px;
+      cursor: pointer;
+      box-shadow: 0 0 25px rgba(0, 240, 255, 0.4);
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .action-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 0 35px rgba(0, 240, 255, 0.7);
+    }
+
+    /* Start Screen & End Screen */
+    .hero-card {
+      background: rgba(13, 22, 44, 0.9);
+      border: 1px solid var(--cyan-glow);
+      border-radius: 24px;
+      padding: 36px 28px;
+      max-width: 720px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 0 60px rgba(0, 240, 255, 0.25);
+    }
+
+    .hero-title {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 2.2rem;
+      font-weight: 900;
+      background: linear-gradient(90deg, #00f0ff, #38bdf8, #a855f7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 12px;
+    }
+
+    .feature-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 16px;
+      margin: 24px 0;
+    }
+
+    .feature-pill {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 14px;
+      padding: 14px 10px;
+      font-size: 0.9rem;
+    }
+
+    .feature-pill h4 {
+      color: var(--cyan-glow);
+      margin-bottom: 4px;
+      font-size: 0.95rem;
+    }
+
+    .instructions-list {
+      text-align: left;
+      background: rgba(0, 0, 0, 0.35);
+      padding: 16px 20px;
+      border-radius: 12px;
+      margin-bottom: 24px;
+      font-size: 0.95rem;
+      line-height: 1.6;
+      border-left: 3px solid var(--neon-green);
+    }
+
+    .score-summary-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin: 20px 0;
+    }
+
+    .summary-card {
+      background: rgba(255, 255, 255, 0.05);
+      padding: 16px;
+      border-radius: 16px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .summary-card .num {
+      font-family: 'Orbitron', monospace;
+      font-size: 2.2rem;
+      font-weight: 800;
+      color: var(--cyan-glow);
+    }
+
+    /* Virtual Hand Pointer */
+    .hand-cursor {
+      position: absolute;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(0, 240, 255, 0.8) 0%, rgba(0, 240, 255, 0.2) 60%, transparent 100%);
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 20px var(--cyan-glow);
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      z-index: 50;
+      display: none;
+      transition: width 0.1s, height 0.1s;
+    }
+
+    .hand-cursor.hovering {
+      width: 56px;
+      height: 56px;
+      border-color: var(--neon-green);
+      box-shadow: 0 0 30px var(--neon-green);
+    }
+
+    @keyframes fadeInDown {
+      from { opacity: 0; transform: translateY(-15px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes zoomIn {
+      from { opacity: 0; transform: scale(0.92); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    /* Responsive adjustments */
+    @media (max-width: 768px) {
+      .choices-container {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      .choice-body {
+        font-size: 1.05rem;
+        margin: 8px 0;
+      }
+      .scenario-card {
+        padding: 12px 16px;
+      }
+      .question-highlight {
+        font-size: 1.1rem;
+      }
+      .feature-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Background Webcam & AR Hand Tracking Canvas -->
+  <div id="camera-container">
+    <video id="webcam-video" playsinline></video>
+    <canvas id="ar-canvas"></canvas>
+  </div>
+
+  <!-- AR Virtual Hand Cursor Reticle -->
+  <div id="hand-reticle" class="hand-cursor"></div>
+
+  <!-- Main Game UI Layer -->
+  <div id="ui-layer">
+    
+    <!-- Top Navigation & Score Hub -->
+    <header class="top-bar">
+      <div class="brand-title">
+        <span>⚡ KIDBRIGHT AR QUEST</span>
+      </div>
+      
+      <div class="stats-group">
+        <div class="stat-badge">
+          <span>ข้อที่: </span>
+          <span id="current-q-index" style="color:var(--cyan-glow); font-family:'Orbitron', monospace; font-weight:700;">1/20</span>
+        </div>
+        <div class="stat-badge score">
+          <span>🏆</span>
+          <span id="score-display">0</span>
+          <span>PTS</span>
+        </div>
+        <button id="tts-toggle-btn" class="ctrl-btn" title="เปิด/ปิดเสียงอ่านโจทย์">
+          <span id="tts-icon">🔊</span>
+        </button>
+        <button id="audio-toggle-btn" class="ctrl-btn" title="เปิด/ปิดเสียงเอฟเฟกต์">
+          <span id="audio-icon">🎵</span>
+        </button>
+        <button id="camera-toggle-btn" class="ctrl-btn" title="สลับกล้อง / โหมดสัมผัส">
+          <span id="camera-icon">📷 AR On</span>
+        </button>
+      </div>
+    </header>
+
+    <div class="progress-bar-container">
+      <div id="progress-bar-fill" class="progress-bar-fill"></div>
+    </div>
+
+    <!-- Scenario & Question Card -->
+    <main class="scenario-card">
+      <div class="scenario-header">
+        <span id="chapter-badge" class="chapter-tag">บอร์ดที่ 1: พื้นฐาน KidBright & เซนเซอร์</span>
+        <span id="board-reference" style="font-size: 0.8rem; color: var(--text-muted);">ภารกิจสำรวจโลกอัจฉริยะ</span>
+      </div>
+      <p id="scenario-desc" class="scenario-text">
+        กำลังโหลดภารกิจ...
+      </p>
+      <div class="question-highlight">
+        <span class="q-icon">❓</span>
+        <span id="question-text">คำถามจะปรากฏที่นี่</span>
+      </div>
+    </main>
+
+    <!-- Choices Area (Split Left A and Right B) -->
+    <div class="choices-container">
+      <!-- Choice A (Left Zone) -->
+      <div id="choice-card-a" class="choice-card choice-a" onclick="selectAnswerManual('A')">
+        <div class="choice-header">
+          <div class="choice-letter">A</div>
+          <span style="font-size:0.8rem; color:var(--choice-a); font-weight:700;">ฝั่งซ้าย (LEFT ZONE)</span>
+        </div>
+        <div id="choice-a-text" class="choice-body">
+          ตัวเลือก A
+        </div>
+        <div class="dwell-indicator">
+          <div class="dwell-text">
+            <span>✋ ยกมือค้างไว้ 2 วิ เพื่อตอบ</span>
+          </div>
+          <div class="dwell-progress-wrapper">
+            <svg class="dwell-svg" viewBox="0 0 36 36">
+              <circle class="dwell-circle-bg" cx="18" cy="18" r="14"></circle>
+              <circle id="dwell-circle-a" class="dwell-circle-bar" cx="18" cy="18" r="14"></circle>
+            </svg>
+            <div id="dwell-time-a" class="dwell-time-text">0.0s</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Choice B (Right Zone) -->
+      <div id="choice-card-b" class="choice-card choice-b" onclick="selectAnswerManual('B')">
+        <div class="choice-header">
+          <div class="choice-letter">B</div>
+          <span style="font-size:0.8rem; color:var(--choice-b); font-weight:700;">ฝั่งขวา (RIGHT ZONE)</span>
+        </div>
+        <div id="choice-b-text" class="choice-body">
+          ตัวเลือก B
+        </div>
+        <div class="dwell-indicator">
+          <div class="dwell-text">
+            <span>✋ ยกมือค้างไว้ 2 วิ เพื่อตอบ</span>
+          </div>
+          <div class="dwell-progress-wrapper">
+            <svg class="dwell-svg" viewBox="0 0 36 36">
+              <circle class="dwell-circle-bg" cx="18" cy="18" r="14"></circle>
+              <circle id="dwell-circle-b" class="dwell-circle-bar" cx="18" cy="18" r="14"></circle>
+            </svg>
+            <div id="dwell-time-b" class="dwell-time-text">0.0s</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Status & Hand Tracking Feedback -->
+    <footer class="bottom-status-bar">
+      <div class="hand-indicator">
+        <div id="status-dot" class="status-dot"></div>
+        <span id="tracking-status-text">กำลังเชื่อมต่อระบบกล้อง AR & MediaPipe...</span>
+      </div>
+      <div style="display:flex; gap:16px;">
+        <span id="hand-pos-debug">พิกัดมือ: รอตรวจจับ</span>
+        <span>ระบบสัมผัส/คลิก รองรับอัตโนมัติ</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Start Game Modal / Briefing -->
+  <div id="start-modal" class="modal-backdrop">
+    <div class="hero-card">
+      <h1 class="hero-title">⚡ KIDBRIGHT AR QUEST ⚡</h1>
+      <p style="font-size:1.15rem; color:#cbd5e1; margin-bottom:16px;">
+        เกมผจญภัยไขปริศนาอัจฉริยะ ทบทวนความรู้บอร์ด KidBright & IoT ด้วยระบบตรวจจับท่าทางมือ AR
+      </p>
+
+      <div class="feature-grid">
+        <div class="feature-pill">
+          <h4>🌟 บอร์ดที่ 1</h4>
+          <p>พื้นฐานบอร์ด, LDR แสง, อุณหภูมิ, สวิตช์ S1-S2, LED Matrix</p>
+        </div>
+        <div class="feature-pill">
+          <h4>⚙️ บอร์ดที่ 2</h4>
+          <p>Input ➔ Processing (บล็อกเงื่อนไข) ➔ Output ปั๊มน้ำ</p>
+        </div>
+        <div class="feature-pill">
+          <h4>🚀 บอร์ดที่ 3</h4>
+          <p>AI, IoT, Cloud, Smart Farm โดรนเกษตร, Smart Home CCTV</p>
+        </div>
+      </div>
+
+      <div class="instructions-list">
+        <strong>🎮 วิธีการเล่นด้วยระบบ AR (Hand Gesture):</strong>
+        <ol style="margin-left: 20px; margin-top: 6px;">
+          <li>อนุญาตให้เปิดกล้องเว็บแคม (Webcam) เพื่อเริ่มตรวจจับตำแหน่งมือ</li>
+          <li>ยกมือขึ้นตรงหน้ากล้อง ตัวชี้ตำแหน่งมือสีฟ้าจะเคลื่อนที่ตามมือของคุณ</li>
+          <li>เลื่อนมือไปยังกล่อง <strong>ฝั่งซ้าย (ตัวเลือก A)</strong> หรือ <strong>ฝั่งขวา (ตัวเลือก B)</strong></li>
+          <li><strong>ค้างไว้ 2 วินาที</strong> วงแหวนจะหมุนเพื่อยืนยันคำตอบ (หรือแตะ/คลิกปุ่มเพื่อตอบได้ทันที)</li>
+        </ol>
+      </div>
+
+      <button id="start-game-btn" class="action-btn" onclick="startGame()">
+        <span>🚀 เริ่มต้นภารกิจ (START ADVENTURE)</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Feedback Explanation Modal -->
+  <div id="feedback-modal" class="modal-backdrop" style="display:none;">
+    <div class="modal-content">
+      <div id="feedback-icon" style="font-size:3.5rem; margin-bottom:10px;">🎉</div>
+      <h2 id="feedback-title" class="modal-title correct">ถูกต้องยอดเยี่ยม!</h2>
+      <div id="feedback-points" style="font-family:'Orbitron'; color:var(--neon-green); font-size:1.2rem; font-weight:700;">+100 คะแนน</div>
+
+      <div class="explanation-box">
+        <div class="explanation-label">
+          <span>💡 คำอธิบายเชิงวิศวกรรม KidBright:</span>
+        </div>
+        <div id="feedback-explanation">
+          คำอธิบายจะแสดงที่นี่
+        </div>
+      </div>
+
+      <button id="next-q-btn" class="action-btn" onclick="nextQuestion()">
+        <span>ลุยต่อข้อถัดไป ➔</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Victory / Result Screen -->
+  <div id="result-modal" class="modal-backdrop" style="display:none;">
+    <div class="hero-card">
+      <div style="font-size:3.5rem; margin-bottom:8px;">🏆</div>
+      <h1 class="hero-title">ภารกิจเสร็จสิ้นสมบูรณ์!</h1>
+      <p id="rank-title" style="font-size:1.3rem; color:var(--neon-green); font-weight:700; margin-bottom:12px;">
+        สุดยอดวิศวกร KidBright & Smart City Master
+      </p>
+
+      <div class="score-summary-grid">
+        <div class="summary-card">
+          <div class="num" id="final-score-num">0</div>
+          <div style="color:var(--text-muted); font-size:0.9rem;">คะแนนรวมทั้งหมด (PTS)</div>
+        </div>
+        <div class="summary-card">
+          <div class="num" id="final-accuracy-num" style="color:var(--neon-green);">100%</div>
+          <div style="color:var(--text-muted); font-size:0.9rem;">ความแม่นยำ (20/20)</div>
+        </div>
+      </div>
+
+      <div style="background:rgba(0,0,0,0.4); border-radius:14px; padding:16px; margin:16px 0; text-align:left; font-size:0.95rem;">
+        <div style="color:var(--cyan-glow); font-weight:700; margin-bottom:8px;">📊 สรุปความรู้ทั้ง 3 บอร์ดที่คุณได้เรียนรู้:</div>
+        <ul style="margin-left: 20px; line-height: 1.5; color:#cbd5e1;">
+          <li><strong>บอร์ดที่ 1:</strong> รู้จักเซนเซอร์แสง (LDR), อุณหภูมิ, สวิตช์ S1-S2, LED Matrix 16x8 และสมองไมโครคอนโทรลเลอร์</li>
+          <li><strong>บอร์ดที่ 2:</strong> เข้าใจวงจร Input ➔ Processing (ตรรกะถ้า/มิฉะนั้น) ➔ Output (ปั๊มน้ำ) ในโลกความจริง</li>
+          <li><strong>บอร์ดที่ 3:</strong> บูรณาการ IoT, Cloud AI, โดรนเกษตรอัจฉริยะ และระบบ Smart Home ปลอดภัย 24 ชม.</li>
+        </ul>
+      </div>
+
+      <button class="action-btn" onclick="restartGame()">
+        <span>🔄 เล่นอีกครั้ง (REPLAY)</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /* ==========================================================================
+       1. DATA LAYER: 20 Scenario-based Adventure Questions from Boards 1, 2, and 3
+       ========================================================================== */
+    const quizData = [
+      // --- BOARD 1: KidBright Core & Sensors (Questions 1 - 7) ---
+      {
+        chapter: "บอร์ดที่ 1: KidBright คืออะไร & เซนเซอร์พื้นฐาน",
+        situation: "🌌 ภารกิจสำรวจเมืองอัจฉริยะยามค่ำคืน: เมื่อดวงอาทิตย์ลับขอบฟ้า ท้องฟ้ามืดลงและระดับแสงสว่างโดยรอบลดต่ำลงจนมองไม่เห็นทางเดิน",
+        question: "บอร์ด KidBright ควรเลือกใช้เซนเซอร์ชนิดใดเพื่อตรวจจับความมืดและสั่งเปิดโคมไฟถนนอัตโนมัติ (Automatic Lamp)?",
+        choiceA: "เซนเซอร์แสง (LDR - Light Dependent Resistor)",
+        choiceB: "เซนเซอร์วัดอุณหภูมิ (Thermistor)",
+        correct: "A",
+        explanation: "เซนเซอร์แสง (LDR) บนบอร์ด KidBright ทำหน้าที่ตรวจจับความเข้มแสงรอบข้าง เมื่อแสงลดลงจะสั่งเปิดโคมไฟอัตโนมัติได้ทันทีตามแผนภาพบอร์ดที่ 1"
+      },
+      {
+        chapter: "บอร์ดที่ 1: KidBright คืออะไร & เซนเซอร์พื้นฐาน",
+        situation: "🌡️ ภารกิจโรงเรือนอัจฉริยะ: แดดยามบ่ายแผดเผาจนอุณหภูมิภายในโรงเพาะเห็ดสูงเกิน 38°C เสี่ยงทำให้ผลผลิตเสียหาย",
+        question: "หากต้องการให้ระบบเปิดพัดลมคลายร้อน (Cooling Fan) อัตโนมัติ บอร์ด KidBright ต้องอ่านค่าจากอุปกรณ์ใด?",
+        choiceA: "เซนเซอร์วัดอุณหภูมิ (Thermistor) บนบอร์ด",
+        choiceB: "สวิตช์ปุ่มกด S1",
+        correct: "A",
+        explanation: "เซนเซอร์วัดอุณหภูมิ (Thermistor) วัดความร้อนโดยรอบ เมื่ออุณหภูมิสูงเกินเกณฑ์ที่ตั้งไว้ บอร์ดจะสั่งเปิดพัดลมคลายร้อนเพื่อรักษาผลผลิต"
+      },
+      {
+        chapter: "บอร์ดที่ 1: KidBright คืออะไร & เซนเซอร์พื้นฐาน",
+        situation: "🚀 ภารกิจสตาร์ทยานสำรวจ: นักบินพร้อมปฏิบัติการสำรวจพื้นที่เสี่ยงภัย และต้องการปุ่มกดเพื่อเริ่มการทำงานของระบบทั้งหมด",
+        question: "คุณสามารถใช้ชิ้นส่วนใดบนบอร์ด KidBright เพื่อรับคำสั่งจากการกดนิ้วของผู้ใช้ในการสตาร์ทระบบ?",
+        choiceA: "สวิตช์ปุ่มกด S1 หรือ S2 (Push Switches)",
+        choiceB: "หลอดไฟ LED Matrix 16x8",
+        correct: "A",
+        explanation: "สวิตช์ S1 และ S2 บนบอร์ด KidBright ทำหน้าที่เป็นอินพุตรับคำสั่งจากการกดเพื่อเริ่มต้นสั่งงานโปรแกรมหรือเปลี่ยนโหมดการทำงาน"
+      },
+      {
+        chapter: "บอร์ดที่ 1: KidBright คืออะไร & เซนเซอร์พื้นฐาน",
+        situation: "🤖 ภารกิจหุ่นยนต์ผู้ช่วย: หุ่นยนต์กู้ภัยต้องการสื่อสารกับผู้ประสบภัยโดยแสดงสัญลักษณ์หน้ายิ้ม 😊 และลูกศรบอกทิศทางหลบภัย",
+        question: "อุปกรณ์ใดบนบอร์ด KidBright ที่สามารถแสดงผลข้อมูล ตัวเลข ตัวอักษร และสัญลักษณ์รูปภาพได้โดยตรง?",
+        choiceA: "หน้าจอแสดงผล LED Matrix ขนาด 16x8 จุด",
+        choiceB: "เซนเซอร์วัดความเข้มแสง (LDR)",
+        correct: "A",
+        explanation: "จอ LED Matrix 16x8 Display บนบอร์ด KidBright ทำหน้าที่เป็นเอาต์พุตแสดงผลข้อมูล ตัวอักษรวิ่ง สัญลักษณ์ไอคอน หรือแม้กระทั่งเกมง่ายๆ"
+      },
+      {
+        chapter: "บอร์ดที่ 1: KidBright คืออะไร & เซนเซอร์พื้นฐาน",
+        situation: "🧠 ภารกิจศูนย์บัญชาการสมองกล: คุณกำลังประกอบชุดแผงวงจรอิเล็กทรอนิกส์เพื่อสร้างเครื่องจักรกลอัจฉริยะ",
+        question: "ส่วนประกอบใดบนบอร์ด KidBright ที่เปรียบเสมือน 'สมอง (The Brain)' คอยรับคำสั่งบล็อกโปรแกรมและประมวลผล?",
+        choiceA: "ชิปไมโครคอนโทรลเลอร์ (Microcontroller - The Brain)",
+        choiceB: "ช่องเสียบสาย Micro USB สำหรับจ่ายไฟ",
+        correct: "A",
+        explanation: "ไมโครคอนโทรลเลอร์ (Microcontroller) คือสมองประมวลผลหลักของบอร์ด KidBright ที่รับโค้ดบล็อกคำสั่งมาควบคุมและประมวลผลทุกกิจกรรม"
+      },
+      {
+        chapter: "บอร์ดที่ 1: KidBright คืออะไร & เซนเซอร์พื้นฐาน",
+        situation: "🚜 ภารกิจสร้างหุ่นยนต์สำรวจ (Explorer Robot): ทีมวิจัยต้องการสร้างยานสำรวจพื้นที่อันตรายที่สามารถเดินหน้าและหลบสิ่งกีดขวางได้",
+        question: "บอร์ด KidBright เชื่อมโยงกับหุ่นยนต์สำรวจได้อย่างไร?",
+        choiceA: "ทำหน้าที่รับค่าจากเซนเซอร์แล้วประมวลผลสั่งการมอเตอร์ขับเคลื่อน",
+        choiceB: "ทำหน้าที่เป็นเพียงแบตเตอรี่สำรองเท่านั้น",
+        correct: "A",
+        explanation: "KidBright ทำหน้าที่เป็นกล่องสมองกล รับค่าเซนเซอร์ตรวจจับสิ่งกีดขวาง แล้วประมวลผลสั่งงานล้อมอเตอร์ให้หุ่นยนต์สำรวจขับเคลื่อนได้อย่างปลอดภัย"
+      },
+      {
+        chapter: "บอร์ดที่ 1: KidBright คืออะไร & เซนเซอร์พื้นฐาน",
+        situation: "💡 ภารกิจบ้านประหยัดพลังงาน: ในตอนเช้าเมื่อมีแสงสว่างส่องเข้ามาในบ้านเพียงพอ เราต้องการให้ไฟในบ้านดับลงอัตโนมัติเพื่อประหยัดไฟ",
+        question: "บล็อกคำสั่ง KidBright ควรตั้งเงื่อนไขการทำงานของเซนเซอร์แสง (LDR) อย่างไร?",
+        choiceA: "ถ้าความเข้มแสง > ค่าที่กำหนด ให้สั่ง 'ปิดโคมไฟ'",
+        choiceB: "ถ้าความเข้มแสง > ค่าที่กำหนด ให้สั่ง 'เปิดพัดลมแรงสุด'",
+        correct: "A",
+        explanation: "เมื่อแสงสว่างภายนอกมีมาก (ความเข้มแสงสูง) เงื่อนไขที่ถูกต้องคือสั่งปิดไฟ เพื่อประหยัดพลังงานไฟฟ้าในบ้านอัจฉริยะ"
+      },
+
+      // --- BOARD 2: Input -> Processing -> Output Architecture (Questions 8 - 13) ---
+      {
+        chapter: "บอร์ดที่ 2: จากบล็อกคำสั่งสู่โลกจริง (Input-Process-Output)",
+        situation: "🌱 ภารกิจระบบรดน้ำอัตโนมัติ: ในแปลงปลูกต้นไม้ มีอุปกรณ์แท่งโลหะเสียบอยู่ในดินเพื่อตรวจวัดระดับน้ำในดิน",
+        question: "ตามกระบวนการทำงานของระบบคอมพิวเตอร์ 'เซนเซอร์วัดความชื้นในดิน' จัดอยู่ในขั้นตอนใด?",
+        choiceA: "ขั้นตอนอินพุต (INPUT - การรับข้อมูลเข้าสู่ระบบ)",
+        choiceB: "ขั้นตอนเอาต์พุต (OUTPUT - การแสดงผลลัพธ์)",
+        correct: "A",
+        explanation: "เซนเซอร์วัดความชื้นในดินทำหน้าที่เป็น INPUT คือคอยตรวจวัดสถานะความชื้นของดินและส่งข้อมูลตัวเลขเข้าสู่บอร์ดสมองกล KidBright"
+      },
+      {
+        chapter: "บอร์ดที่ 2: จากบล็อกคำสั่งสู่โลกจริง (Input-Process-Output)",
+        situation: "🧩 ภารกิจเขียนบล็อกคำสั่ง: ข้อมูลความชื้นดินถูกส่งเข้ามายังบอร์ด KidBright เพื่อนำไปคิดคำนวณตามเงื่อนไข 'ถ้า...แล้วทำ...'",
+        question: "ขั้นตอนที่ไมโครคอนโทรลเลอร์นำข้อมูลมาคิดวิเคราะห์ตามบล็อกโปรแกรม เรียกว่าอะไร?",
+        choiceA: "ขั้นตอนการประมวลผล (PROCESSING)",
+        choiceB: "ขั้นตอนการเชื่อมต่ออุปกรณ์เสริม (ACCESSORY)",
+        correct: "A",
+        explanation: "PROCESSING คือการที่สมองกล (Brain) นำค่า Input มาคำนวณและเปรียบเทียบกับเงื่อนไขในโปรแกรมบล็อกที่เขียนไว้เพื่อตัดสินใจ"
+      },
+      {
+        chapter: "บอร์ดที่ 2: จากบล็อกคำสั่งสู่โลกจริง (Input-Process-Output)",
+        situation: "💦 ภารกิจส่งพลังงานรดน้ำ: สมองกลตัดสินใจแล้วว่าดินแห้งเกินไป และต้องส่งกระแสไฟไปสั่งให้อุปกรณ์สูบน้ำเริ่มทำงาน",
+        question: "ในระบบรดน้ำต้นไม้อัตโนมัติตามบอร์ดที่ 2 อุปกรณ์ใดทำหน้าที่เป็น 'เอาต์พุต (OUTPUT)'?",
+        choiceA: "ปั๊มน้ำ (Water Pump)",
+        choiceB: "เซนเซอร์วัดความชื้นในกระถางต้นไม้",
+        correct: "A",
+        explanation: "ปั๊มน้ำ (Water Pump) คือ OUTPUT ที่รับสัญญาณคำสั่งจากบอร์ดเพื่อสูบน้ำไปรดต้นไม้ให้ได้รับน้ำตามที่โปรแกรมกำหนด"
+      },
+      {
+        chapter: "บอร์ดที่ 2: จากบล็อกคำสั่งสู่โลกจริง (Input-Process-Output)",
+        situation: "💻 ภารกิจตรรกะโปรแกรมเมอร์: คุณกำลังลากวางบล็อกคำสั่งในโปรแกรม KidBright เพื่อดูแลแปลงผักออร์แกนิก",
+        question: "โครงสร้างบล็อกคำสั่งเงื่อนไขตรรกะในข้อใดถูกต้องและสอดคล้องกับบอร์ดที่ 2 ที่สุด?",
+        choiceA: "ถ้า [ความชื้นดิน ต่ำกว่า ค่าที่กำหนด] แล้วทำ [เปิดปั๊มน้ำ] มิฉะนั้น [ปิดปั๊มน้ำ]",
+        choiceB: "ถ้า [ความชื้นดิน สูงกว่า ค่าที่กำหนด] แล้วทำ [เปิดปั๊มน้ำ] มิฉะนั้น [เปิดเสียงไซเรน]",
+        correct: "A",
+        explanation: "โครงสร้างที่ถูกต้องคือ: ถ้าความชื้นดินต่ำกว่าค่าที่กำหนด (ดินแห้ง) ให้เปิดปั๊มน้ำ ถ้านอกเหนือจากนั้น (ดินชื้นพอแล้ว) ให้ปิดปั๊มน้ำ"
+      },
+      {
+        chapter: "บอร์ดที่ 2: จากบล็อกคำสั่งสู่โลกจริง (Input-Process-Output)",
+        situation: "🌿 ภารกิจผลลัพธ์ในโลกจริง (Real-World Result): วงจร Input -> Processing -> Output ทำงานร่วมกันได้อย่างราบรื่น",
+        question: "ผลลัพธ์ในโลกแห่งความเป็นจริง (Real-World Result) ที่เกิดขึ้นกับแปลงเกษตรคือข้อใด?",
+        choiceA: "ต้นไม้ได้รับน้ำโดยอัตโนมัติ เจริญเติบโตงอกงามโดยไม่ต้องรดน้ำเองทุกวัน",
+        choiceB: "หลอดไฟบนเสาไฟฟ้าจะกะพริบแจ้งเตือนตลอดเวลา",
+        correct: "A",
+        explanation: "ผลลัพธ์ในโลกจริงคือต้นไม้ได้รับการดูแลรดน้ำอัตโนมัติอย่างแม่นยำเมื่อดินแห้ง ช่วยประหยัดน้ำและเวลาของเกษตรกร"
+      },
+      {
+        chapter: "บอร์ดที่ 2: จากบล็อกคำสั่งสู่โลกจริง (Input-Process-Output)",
+        situation: "🔍 ภารกิจค้นหาข้อผิดพลาด: ปั๊มน้ำไม่ยอมทำงานแม้ว่าดินจะแห้งสนิท เมื่อตรวจสอบพบว่าบล็อกคำสั่งลืมใส่เงื่อนไขส่งออกสัญญาณ",
+        question: "ปัญหานี้เกิดขึ้นที่ขั้นตอนใดในวงจรการทำงาน?",
+        choiceA: "ขั้นตอนการประมวลผล (Processing) และเอาต์พุต (Output)",
+        choiceB: "ขั้นตอนการสร้างต้นไม้ใหม่",
+        correct: "A",
+        explanation: "หากโปรแกรมบล็อกไม่ได้ส่งคำสั่งเปิดปั๊มน้ำ (Output) หรือตรรกะเงื่อนไข (Processing) ผิดพลาด ปั๊มน้ำก็จะไม่ทำงานตามต้องการ"
+      },
+
+      // --- BOARD 3: AI, IoT, Smart Farm & Smart City (Questions 14 - 20) ---
+      {
+        chapter: "บอร์ดที่ 3: AI & IoT รอบตัวเรา (Smart Farm & Smart City)",
+        situation: "📡 ภารกิจส่งข้อมูลข้ามมิติ: ไมโครคอนโทรลเลอร์ในฟาร์มต้องการส่งข้อมูลอุณหภูมิและความชื้นขึ้นไปยังระบบ Cloud แบบเรียลไทม์",
+        question: "บอร์ดไมโครคอนโทรลเลอร์อัจฉริยะตามบอร์ดที่ 3 ใช้การเชื่อมต่อไร้สายผ่านเทคโนโลยีใด?",
+        choiceA: "ระบบ Wi-Fi และ Bluetooth เชื่อมต่อสู่ระบบ Cloud / สมอง AI",
+        choiceB: "สายสัญญาณโทรเลขโบราณ",
+        correct: "A",
+        explanation: "บอร์ดไมโครคอนโทรลเลอร์ในปัจจุบันสามารถเชื่อมต่อไร้สายผ่าน Wi-Fi และ Bluetooth เพื่อส่งข้อมูลขึ้น Cloud / ระบบ AI วิเคราะห์แบบเรียลไทม์"
+      },
+      {
+        chapter: "บอร์ดที่ 3: AI & IoT รอบตัวเรา (Smart Farm & Smart City)",
+        situation: "🛸 ภารกิจสำรวจแปลงเกษตรเวหา: ฟาร์มอัจฉริยะขนาด 100 ไร่ ส่ง 'โดรนเกษตรอัจฉริยะ (AI Drone)' ขึ้นบินเหนือน่านฟ้า",
+        question: "โดรนเกษตร AI ทำหน้าที่สำคัญข้อใดตามแผนภาพบอร์ดที่ 3?",
+        choiceA: "บินสำรวจสุขภาพพืชผล พ่นปุ๋ยยาอย่างแม่นยำ และวิเคราะห์สภาพแปลงด้วย AI",
+        choiceB: "เปิดเพลงขับกล่อมให้ผลไม้สุกเร็วขึ้น",
+        correct: "A",
+        explanation: "โดรนเกษตร (AI Agriculture Drone) ใช้กล้องและระบบ AI บินสำรวจสุขภาพพืช ตรวจหาโรคแมลง และพ่นสารบำรุงเฉพาะจุดได้อย่างแม่นยำ"
+      },
+      {
+        chapter: "บอร์ดที่ 3: AI & IoT รอบตัวเรา (Smart Farm & Smart City)",
+        situation: "🏡 ภารกิจระบบความปลอดภัย Smart Home: กล้องวงจรปิดอัจฉริยะ (Smart CCTV) ติดตั้งอยู่หน้าบ้านแห่งอนาคต",
+        question: "เมื่อระบบ AI ในกล้องวงจรปิดตรวจพบบุคคลแปลกหน้าในยามวิกาล ระบบจะตอบสนองอย่างไร?",
+        choiceA: "ตรวจจับใบหน้าผู้บุกรุกและส่งสัญญาณแจ้งเตือนไปยังสมาร์ทโฟนของเจ้าของบ้าน",
+        choiceB: "ทำการปิดไฟทั้งบ้านและตัดสัญญาณอินเทอร์เน็ตทันที",
+        correct: "A",
+        explanation: "กล้อง Smart CCTV พร้อมสมอง AI จะตรวจจับบุคคลและส่งสัญญาณแจ้งเตือนภัยแบบเรียลไทม์ไปยังสมาร์ทโฟนของเจ้าของบ้านทันที"
+      },
+      {
+        chapter: "บอร์ดที่ 3: AI & IoT รอบตัวเรา (Smart Farm & Smart City)",
+        situation: "🚪 ภารกิจบ้านอัจฉริยะต้อนรับผู้อยู่อาศัย: เมื่อคุณเดินมาถึงหน้าบ้าน ประตูอัตโนมัติ (Automatic Door) เปิดออกเองโดยไม่ต้องใช้กุญแจ",
+        question: "ประตูอัตโนมัติทำงานสอดคล้องกับหลักการใดของ KidBright & IoT?",
+        choiceA: "รับสัญญาณ Input จากเซนเซอร์ตรวจจับคน แล้วสั่งมอเตอร์ Output เปิดประตู",
+        choiceB: "ทำงานแบบสุ่มเวลาเปิดเองโดยไม่มีการรับข้อมูล",
+        correct: "A",
+        explanation: "ประตูอัตโนมัติใช้เซนเซอร์หรือสวิตช์ตรวจจับคน (Input) ส่งให้สมองกลสั่งการมอเตอร์ (Output) เลื่อนเปิดประตูอย่างปลอดภัย"
+      },
+      {
+        chapter: "บอร์ดที่ 3: AI & IoT รอบตัวเรา (Smart Farm & Smart City)",
+        situation: "📱 ภารกิจควบคุมระยะไกล: ในวันที่อากาศร้อนจัด คุณกำลังนั่งรถกลับบ้านและต้องการเปิดแอร์ (Smart Air Conditioner) ล่วงหน้า 15 นาที",
+        question: "คุณสามารถสั่งเปิดเครื่องปรับอากาศได้อย่างไรผ่านเทคโนโลยี IoT?",
+        choiceA: "สั่งการผ่านแอปพลิเคชันบนสมาร์ทโฟนที่เชื่อมต่อกับระบบ Cloud สู่ตัวเครื่อง",
+        choiceB: "ส่งจดหมายด่วนไปยังศูนย์ควบคุม",
+        correct: "A",
+        explanation: "ด้วยเทคโนโลยี IoT (Internet of Things) เครื่องใช้ไฟฟ้าเชื่อมต่อ Cloud ทำให้เราสามารถสั่งเปิด-ปิดและปรับอุณหภูมิแอร์ผ่านมือถือได้จากทุกที่"
+      },
+      {
+        chapter: "บอร์ดที่ 3: AI & IoT รอบตัวเรา (Smart Farm & Smart City)",
+        situation: "🌐 ภารกิจสรุปแนวคิด IoT: คุณได้รับมอบหมายให้อธิบายคำว่า 'Internet of Things (IoT)' ให้เพื่อนในห้องฟัง",
+        question: "ข้อใดสรุปความหมายของ IoT ได้ถูกต้องและชัดเจนที่สุดตามเนื้อหาบอร์ดที่ 3?",
+        choiceA: "การเชื่อมต่ออุปกรณ์และเซนเซอร์ต่างๆ เข้ากับอินเทอร์เน็ตเพื่อสื่อสารและควบคุมได้",
+        choiceB: "การซื้ออุปกรณ์อิเล็กทรอนิกส์เครื่องใหม่ทุกปี",
+        correct: "A",
+        explanation: "IoT (Internet of Things) คือเครือข่ายของอุปกรณ์อัจฉริยะและเซนเซอร์ที่เชื่อมโยงกันผ่านอินเทอร์เน็ต เพื่อแลกเปลี่ยนข้อมูลและทำงานอัตโนมัติ"
+      },
+      {
+        chapter: "บอร์ดที่ 3: AI & IoT รอบตัวเรา (Smart Farm & Smart City)",
+        situation: "🌟 ภารกิจแห่งอนาคต: เมื่อผสานพลังของ KidBright + บล็อกคำสั่ง + AI + IoT + Cloud เข้าด้วยกันอย่างสมบูรณ์",
+        question: "ประโยชน์สูงสุดที่จะเกิดขึ้นต่อการพัฒนาฟาร์มเกษตรและเมืองอัจฉริยะคืออะไร?",
+        choiceA: "ระบบอัตโนมัติที่แม่นยำ ช่วยประหยัดพลังงาน เพิ่มผลผลิต และยกระดับคุณภาพชีวิต",
+        choiceB: "การหยุดใช้เทคโนโลยีแล้วกลับไปทำงานแบบเดิมทั้งหมด",
+        correct: "A",
+        explanation: "การบูรณาการ KidBright, AI และ IoT สร้างระบบอัจฉริยะที่แม่นยำ ช่วยรักษาสิ่งแวดล้อม ประหยัดพลังงาน และเพิ่มผลผลิตอย่างยั่งยืน"
+      }
+    ];
+
+    /* ==========================================================================
+       2. AUDIO SYNTHESIS & SFX ENGINE (Web Audio API)
+       ========================================================================== */
+    class SoundEngine {
+      constructor() {
+        this.audioCtx = null;
+        this.isMuted = false;
+        this.isTtsEnabled = true;
+      }
+
+      init() {
+        if (!this.audioCtx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) {
+            this.audioCtx = new AudioContext();
+          }
+        }
+        if (this.audioCtx && this.audioCtx.state === 'suspended') {
+          this.audioCtx.resume();
+        }
+      }
+
+      playDwellTick(progress) {
+        if (this.isMuted || !this.audioCtx) return;
+        try {
+          const osc = this.audioCtx.createOscillator();
+          const gain = this.audioCtx.createGain();
+          osc.type = 'sine';
+          // Pitch rises from 350Hz to 800Hz as dwell progress fills up
+          osc.frequency.setValueAtTime(350 + progress * 450, this.audioCtx.currentTime);
+          
+          gain.gain.setValueAtTime(0.04, this.audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.audioCtx.currentTime + 0.06);
+          
+          osc.connect(gain);
+          gain.connect(this.audioCtx.destination);
+          
+          osc.start();
+          osc.stop(this.audioCtx.currentTime + 0.06);
+        } catch(e) {}
+      }
+
+      playConfirm() {
+        if (this.isMuted || !this.audioCtx) return;
+        try {
+          const now = this.audioCtx.currentTime;
+          const osc = this.audioCtx.createOscillator();
+          const gain = this.audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, now); // C5
+          osc.frequency.exponentialRampToValueAtTime(1046.50, now + 0.15); // C6
+          gain.gain.setValueAtTime(0.12, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.connect(gain);
+          gain.connect(this.audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.18);
+        } catch(e) {}
+      }
+
+      playCorrect() {
+        if (this.isMuted || !this.audioCtx) return;
+        try {
+          const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+          notes.forEach((freq, i) => {
+            const now = this.audioCtx.currentTime + (i * 0.08);
+            const osc = this.audioCtx.createOscillator();
+            const gain = this.audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+            osc.connect(gain);
+            gain.connect(this.audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.25);
+          });
+        } catch(e) {}
+      }
+
+      playWrong() {
+        if (this.isMuted || !this.audioCtx) return;
+        try {
+          const now = this.audioCtx.currentTime;
+          const osc = this.audioCtx.createOscillator();
+          const gain = this.audioCtx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(220, now);
+          osc.frequency.setValueAtTime(160, now + 0.12);
+          gain.gain.setValueAtTime(0.15, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          osc.connect(gain);
+          gain.connect(this.audioCtx.destination);
+          osc.start(now);
+          osc.stop(now + 0.35);
+        } catch(e) {}
+      }
+
+      playVictory() {
+        if (this.isMuted || !this.audioCtx) return;
+        try {
+          const fanfare = [523.25, 659.25, 783.99, 1046.50, 1318.51];
+          fanfare.forEach((freq, idx) => {
+            const now = this.audioCtx.currentTime + (idx * 0.12);
+            const osc = this.audioCtx.createOscillator();
+            const gain = this.audioCtx.createGain();
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(freq, now);
+            gain.gain.setValueAtTime(0.18, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+            osc.connect(gain);
+            gain.connect(this.audioCtx.destination);
+            osc.start(now);
+            osc.stop(now + 0.4);
+          });
+        } catch(e) {}
+      }
+
+      speakQuestion(text) {
+        if (!this.isTtsEnabled || !('speechSynthesis' in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.lang = 'th-TH';
+          utterance.rate = 1.05;
+          window.speechSynthesis.speak(utterance);
+        } catch(e) {}
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    /* ==========================================================================
+       3. GAME STATE & LOGIC
+       ========================================================================== */
+    let currentQuestionIndex = 0;
+    let score = 0;
+    let correctCount = 0;
+    let isQuestionActive = false;
+    let isModalOpen = true; // start modal is open
+
+    // Dwell State (2.0 Seconds confirmation)
+    const DWELL_TARGET_MS = 2000;
+    let hoveringChoice = null; // 'A' or 'B' or null
+    let hoverStartTime = 0;
+    let lastTickTime = 0;
+
+    // Camera & MediaPipe State
+    let isCameraEnabled = true;
+    let cameraInstance = null;
+    let handsInstance = null;
+    let handLandmarks = null;
+    let handScreenX = -1;
+    let handScreenY = -1;
+
+    // DOM Elements
+    const elCurrentQIndex = document.getElementById('current-q-index');
+    const elScoreDisplay = document.getElementById('score-display');
+    const elProgressBarFill = document.getElementById('progress-bar-fill');
+    const elChapterBadge = document.getElementById('chapter-badge');
+    const elScenarioDesc = document.getElementById('scenario-desc');
+    const elQuestionText = document.getElementById('question-text');
+    const elChoiceCardA = document.getElementById('choice-card-a');
+    const elChoiceCardB = document.getElementById('choice-card-b');
+    const elChoiceAText = document.getElementById('choice-a-text');
+    const elChoiceBText = document.getElementById('choice-b-text');
+    const elDwellCircleA = document.getElementById('dwell-circle-a');
+    const elDwellCircleB = document.getElementById('dwell-circle-b');
+    const elDwellTimeA = document.getElementById('dwell-time-a');
+    const elDwellTimeB = document.getElementById('dwell-time-b');
+    const elHandReticle = document.getElementById('hand-reticle');
+    const elStatusDot = document.getElementById('status-dot');
+    const elTrackingStatusText = document.getElementById('tracking-status-text');
+    const elHandPosDebug = document.getElementById('hand-pos-debug');
+    const elFeedbackModal = document.getElementById('feedback-modal');
+    const elFeedbackIcon = document.getElementById('feedback-icon');
+    const elFeedbackTitle = document.getElementById('feedback-title');
+    const elFeedbackPoints = document.getElementById('feedback-points');
+    const elFeedbackExplanation = document.getElementById('feedback-explanation');
+    const elResultModal = document.getElementById('result-modal');
+    const elVideo = document.getElementById('webcam-video');
+    const elCanvas = document.getElementById('ar-canvas');
+    const ctx = elCanvas.getContext('2d');
+
+    // Controls
+    document.getElementById('audio-toggle-btn').addEventListener('click', () => {
+      sound.isMuted = !sound.isMuted;
+      document.getElementById('audio-icon').textContent = sound.isMuted ? '🔇' : '🎵';
+    });
+
+    document.getElementById('tts-toggle-btn').addEventListener('click', () => {
+      sound.isTtsEnabled = !sound.isTtsEnabled;
+      document.getElementById('tts-icon').textContent = sound.isTtsEnabled ? '🔊' : '🔈';
+      if (!sound.isTtsEnabled && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    });
+
+    document.getElementById('camera-toggle-btn').addEventListener('click', () => {
+      toggleCameraMode();
+    });
+
+    function toggleCameraMode() {
+      isCameraEnabled = !isCameraEnabled;
+      const camIcon = document.getElementById('camera-icon');
+      if (isCameraEnabled) {
+        camIcon.textContent = '📷 AR On';
+        elTrackingStatusText.textContent = 'เปิดโหมด AR ตรวจจับมือ';
+      } else {
+        camIcon.textContent = '👆 Touch Mode';
+        elTrackingStatusText.textContent = 'โหมดสัมผัส/คลิก (ปิด AR)';
+        elHandReticle.style.display = 'none';
+        resetDwell();
+      }
+    }
+
+    function startGame() {
+      sound.init();
+      document.getElementById('start-modal').style.display = 'none';
+      isModalOpen = false;
+      score = 0;
+      correctCount = 0;
+      currentQuestionIndex = 0;
+      updateScoreUI();
+      loadQuestion(currentQuestionIndex);
+      initMediaPipe();
+    }
+
+    function loadQuestion(index) {
+      if (index >= quizData.length) {
+        showFinalResult();
+        return;
+      }
+
+      const q = quizData[index];
+      isQuestionActive = true;
+      resetDwell();
+
+      // Update UI texts
+      elCurrentQIndex.textContent = `${index + 1}/${quizData.length}`;
+      elChapterBadge.textContent = q.chapter;
+      elScenarioDesc.textContent = q.situation;
+      elQuestionText.textContent = q.question;
+      elChoiceAText.textContent = q.choiceA;
+      elChoiceBText.textContent = q.choiceB;
+
+      // Progress bar
+      const progressPercent = ((index + 1) / quizData.length) * 100;
+      elProgressBarFill.style.width = `${progressPercent}%`;
+
+      // Read question audio if TTS enabled
+      sound.speakQuestion(`${q.situation} ... คำถาม: ${q.question}`);
+    }
+
+    function selectAnswerManual(choice) {
+      if (!isQuestionActive || isModalOpen) return;
+      sound.init();
+      confirmChoice(choice);
+    }
+
+    function confirmChoice(selectedChoice) {
+      isQuestionActive = false;
+      isModalOpen = true;
+      resetDwell();
+
+      const q = quizData[currentQuestionIndex];
+      const isCorrect = (selectedChoice === q.correct);
+
+      elFeedbackModal.style.display = 'flex';
+      elFeedbackExplanation.textContent = q.explanation;
+
+      if (isCorrect) {
+        score += 100;
+        correctCount++;
+        sound.playCorrect();
+        elFeedbackIcon.textContent = '🎉';
+        elFeedbackTitle.textContent = 'ถูกต้องยอดเยี่ยม!';
+        elFeedbackTitle.className = 'modal-title correct';
+        elFeedbackPoints.textContent = '+100 คะแนน';
+        elFeedbackPoints.style.color = 'var(--neon-green)';
+      } else {
+        sound.playWrong();
+        elFeedbackIcon.textContent = '⚠️';
+        elFeedbackTitle.textContent = 'ยังไม่ถูกต้อง!';
+        elFeedbackTitle.className = 'modal-title wrong';
+        elFeedbackPoints.textContent = `คำตอบที่ถูกต้องคือ ตัวเลือก ${q.correct}`;
+        elFeedbackPoints.style.color = 'var(--neon-magenta)';
+      }
+
+      updateScoreUI();
+    }
+
+    function nextQuestion() {
+      elFeedbackModal.style.display = 'none';
+      isModalOpen = false;
+      currentQuestionIndex++;
+      loadQuestion(currentQuestionIndex);
+    }
+
+    function updateScoreUI() {
+      elScoreDisplay.textContent = score;
+    }
+
+    function showFinalResult() {
+      isModalOpen = true;
+      isQuestionActive = false;
+      sound.playVictory();
+      elResultModal.style.display = 'flex';
+
+      const accuracy = Math.round((correctCount / quizData.length) * 100);
+      document.getElementById('final-score-num').textContent = score;
+      document.getElementById('final-accuracy-num').textContent = `${accuracy}% (${correctCount}/${quizData.length})`;
+
+      const rankTitle = document.getElementById('rank-title');
+      if (accuracy >= 90) {
+        rankTitle.textContent = '🌟 สุดยอดวิศวกรระดับ Grand Master แห่ง KidBright & Smart City!';
+      } else if (accuracy >= 70) {
+        rankTitle.textContent = '🚀 นักประดิษฐ์สมองกลอัจฉริยะ (Smart Tech Pioneer)';
+      } else {
+        rankTitle.textContent = '🌱 นักสำรวจ KidBright ฝึกหัด (กำลังพัฒนาฝีมือยอดเยี่ยม)';
+      }
+    }
+
+    function restartGame() {
+      elResultModal.style.display = 'none';
+      startGame();
+    }
+
+    /* ==========================================================================
+       4. DWELL DETECTION & HOVER LOGIC (2.0 Seconds)
+       ========================================================================== */
+    function updateDwellProgress(currentHoverZone) {
+      if (!isQuestionActive || isModalOpen) {
+        resetDwell();
+        return;
+      }
+
+      const now = performance.now();
+
+      if (currentHoverZone !== hoveringChoice) {
+        // Zone changed
+        hoveringChoice = currentHoverZone;
+        hoverStartTime = now;
+        lastTickTime = now;
+        updateDwellVisuals(0, 0);
+        
+        elChoiceCardA.classList.remove('hovered');
+        elChoiceCardB.classList.remove('hovered');
+        elHandReticle.classList.remove('hovering');
+
+        if (currentHoverZone === 'A') {
+          elChoiceCardA.classList.add('hovered');
+          elHandReticle.classList.add('hovering');
+        } else if (currentHoverZone === 'B') {
+          elChoiceCardB.classList.add('hovered');
+          elHandReticle.classList.add('hovering');
+        }
+        return;
+      }
+
+      if (hoveringChoice) {
+        const elapsed = now - hoverStartTime;
+        const progress = Math.min(1.0, elapsed / DWELL_TARGET_MS);
+        const timeRemaining = Math.max(0, (DWELL_TARGET_MS - elapsed) / 1000).toFixed(1);
+
+        updateDwellVisuals(progress, timeRemaining);
+
+        // Periodic tick SFX
+        if (now - lastTickTime > 250) {
+          sound.playDwellTick(progress);
+          lastTickTime = now;
+        }
+
+        // 2-Second confirmation reached!
+        if (progress >= 1.0) {
+          sound.playConfirm();
+          const confirmed = hoveringChoice;
+          resetDwell();
+          confirmChoice(confirmed);
+        }
+      } else {
+        resetDwell();
+      }
+    }
+
+    function updateDwellVisuals(progress, timeRemaining) {
+      const circumference = 88; // 2 * PI * 14
+      const offset = circumference - (progress * circumference);
+
+      if (hoveringChoice === 'A') {
+        elDwellCircleA.style.strokeDashoffset = offset;
+        elDwellTimeA.textContent = `${(progress * 2.0).toFixed(1)}s`;
+        elDwellCircleB.style.strokeDashoffset = circumference;
+        elDwellTimeB.textContent = '0.0s';
+      } else if (hoveringChoice === 'B') {
+        elDwellCircleB.style.strokeDashoffset = offset;
+        elDwellTimeB.textContent = `${(progress * 2.0).toFixed(1)}s`;
+        elDwellCircleA.style.strokeDashoffset = circumference;
+        elDwellTimeA.textContent = '0.0s';
+      } else {
+        elDwellCircleA.style.strokeDashoffset = circumference;
+        elDwellTimeA.textContent = '0.0s';
+        elDwellCircleB.style.strokeDashoffset = circumference;
+        elDwellTimeB.textContent = '0.0s';
+      }
+    }
+
+    function resetDwell() {
+      hoveringChoice = null;
+      hoverStartTime = 0;
+      updateDwellVisuals(0, 0);
+      elChoiceCardA.classList.remove('hovered');
+      elChoiceCardB.classList.remove('hovered');
+      elHandReticle.classList.remove('hovering');
+    }
+
+    /* ==========================================================================
+       5. MEDIAPIPE HANDS AR SYSTEM & CAMERA TRACKING
+       ========================================================================== */
+    function resizeCanvas() {
+      elCanvas.width = window.innerWidth;
+      elCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function initMediaPipe() {
+      if (!isCameraEnabled) return;
+
+      try {
+        handsInstance = new Hands({
+          locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        handsInstance.setOptions({
+          maxNumHands: 1,
+          modelComplexity: 1,
+          minDetectionConfidence: 0.55,
+          minTrackingConfidence: 0.5
+        });
+
+        handsInstance.onResults(onHandResults);
+
+        cameraInstance = new Camera(elVideo, {
+          onFrame: async () => {
+            if (isCameraEnabled && handsInstance) {
+              await handsInstance.send({ image: elVideo });
+            }
+          },
+          width: 640,
+          height: 480
+        });
+
+        cameraInstance.start()
+          .then(() => {
+            elStatusDot.classList.add('active');
+            elTrackingStatusText.textContent = 'กล้อง AR พร้อมทำงาน (ตรวจจับมือแบบเรียลไทม์)';
+          })
+          .catch((err) => {
+            console.warn("Webcam access error:", err);
+            elStatusDot.classList.remove('active');
+            elTrackingStatusText.textContent = 'ไม่สามารถเปิดกล้องได้ (สลับเป็นโหมดสัมผัส/คลิก)';
+            isCameraEnabled = false;
+          });
+
+      } catch (e) {
+        console.warn("MediaPipe init exception:", e);
+        elTrackingStatusText.textContent = 'โหมดสัมผัส/คลิก พร้อมใช้งาน';
+        isCameraEnabled = false;
+      }
+    }
+
+    function onHandResults(results) {
+      ctx.clearRect(0, 0, elCanvas.width, elCanvas.height);
+
+      if (!results.multiHandLandmarks || results.multiHandLandmarks.length === 0) {
+        elStatusDot.classList.remove('active');
+        elHandPosDebug.textContent = 'พิกัดมือ: ไม่พบมือในเฟรม';
+        elHandReticle.style.display = 'none';
+        updateDwellProgress(null);
+        return;
+      }
+
+      elStatusDot.classList.add('active');
+      const landmarks = results.multiHandLandmarks[0];
+
+      // Draw futuristic skeleton on AR Canvas
+      drawHandSkeleton(landmarks);
+
+      // We track the Index Finger Tip (landmark 8) or Palm Center (landmark 9)
+      const indexTip = landmarks[8];
+      
+      // Note: Video is mirrored with scaleX(-1), so x coordinates:
+      // MediaPipe x is [0, 1] from left of raw camera. In mirrored display, mirroredX = (1 - x) * width
+      const screenX = (1 - indexTip.x) * elCanvas.width;
+      const screenY = indexTip.y * elCanvas.height;
+
+      handScreenX = screenX;
+      handScreenY = screenY;
+
+      // Update AR Hand Cursor Reticle
+      elHandReticle.style.display = 'block';
+      elHandReticle.style.left = `${screenX}px`;
+      elHandReticle.style.top = `${screenY}px`;
+
+      elHandPosDebug.textContent = `พิกัดมือ: X=${Math.round(screenX)}, Y=${Math.round(screenY)}`;
+
+      // Check collision with Choice A and Choice B bounding boxes
+      let hitChoice = checkHandCollision(screenX, screenY);
+      updateDwellProgress(hitChoice);
+    }
+
+    function checkHandCollision(x, y) {
+      if (!isQuestionActive || isModalOpen) return null;
+
+      const rectA = elChoiceCardA.getBoundingClientRect();
+      const rectB = elChoiceCardB.getBoundingClientRect();
+
+      // Check if within bounds of Card A
+      if (x >= rectA.left && x <= rectA.right && y >= rectA.top && y <= rectA.bottom) {
+        return 'A';
+      }
+
+      // Check if within bounds of Card B
+      if (x >= rectB.left && x <= rectB.right && y >= rectB.top && y <= rectB.bottom) {
+        return 'B';
+      }
+
+      // Broad screen split fallback when hand is in lower half
+      if (y > window.innerHeight * 0.35) {
+        if (x < window.innerWidth * 0.48) {
+          return 'A';
+        } else if (x > window.innerWidth * 0.52) {
+          return 'B';
+        }
+      }
+
+      return null;
+    }
+
+    function drawHandSkeleton(landmarks) {
+      const connections = [
+        [0, 1], [1, 2], [2, 3], [3, 4],       // Thumb
+        [0, 5], [5, 6], [6, 7], [7, 8],       // Index
+        [0, 9], [9, 10], [10, 11], [11, 12],  // Middle
+        [0, 13], [13, 14], [14, 15], [15, 16],// Ring
+        [0, 17], [17, 18], [18, 19], [19, 20],// Pinky
+        [5, 9], [9, 13], [13, 17]             // Palm
+      ];
+
+      // Draw connection lines
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0, 240, 255, 0.6)';
+      ctx.shadowColor = '#00f0ff';
+      ctx.shadowBlur = 10;
+
+      for (let [startIdx, endIdx] of connections) {
+        const p1 = landmarks[startIdx];
+        const p2 = landmarks[endIdx];
+        const x1 = (1 - p1.x) * elCanvas.width;
+        const y1 = p1.y * elCanvas.height;
+        const x2 = (1 - p2.x) * elCanvas.width;
+        const y2 = p2.y * elCanvas.height;
+
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+
+      // Draw Joint Nodes
+      for (let i = 0; i < landmarks.length; i++) {
+        const pt = landmarks[i];
+        const x = (1 - pt.x) * elCanvas.width;
+        const y = pt.y * elCanvas.height;
+
+        ctx.beginPath();
+        ctx.arc(x, y, (i === 8 ? 8 : 4), 0, 2 * Math.PI);
+        ctx.fillStyle = (i === 8 ? '#10ff96' : '#ffffff');
+        ctx.shadowColor = (i === 8 ? '#10ff96' : '#00f0ff');
+        ctx.shadowBlur = 12;
+        ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+    }
+
+    // Mouse movement simulation for testing/desktop cursor hover
+    window.addEventListener('mousemove', (e) => {
+      if (!isCameraEnabled && isQuestionActive && !isModalOpen) {
+        const hit = checkHandCollision(e.clientX, e.clientY);
+        updateDwellProgress(hit);
+      }
+    });
+
+  </script>
+</body>
+</html>
